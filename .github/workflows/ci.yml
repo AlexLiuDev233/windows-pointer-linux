@@ -28,7 +28,6 @@ jobs:
           cmake -S . -B build/ci -G Ninja
           -DCMAKE_BUILD_TYPE=Debug
           -DCMAKE_CXX_COMPILER=${{ matrix.cxx }}
-          -DWINDOWS_POINTER_BUILD_PLUGIN=OFF
           -DBUILD_TESTING=ON
 
       - name: build
@@ -49,7 +48,6 @@ jobs:
           cmake -S . -B build/sanitize -G Ninja
           -DCMAKE_BUILD_TYPE=Debug
           -DCMAKE_CXX_COMPILER=clang++
-          -DWINDOWS_POINTER_BUILD_PLUGIN=OFF
           -DWINDOWS_POINTER_ENABLE_SANITIZERS=ON
           -DBUILD_TESTING=ON
 
@@ -63,7 +61,6 @@ jobs:
           cmake -S . -B build/fuzz -G Ninja
           -DCMAKE_BUILD_TYPE=Debug
           -DCMAKE_CXX_COMPILER=clang++
-          -DWINDOWS_POINTER_BUILD_PLUGIN=OFF
           -DWINDOWS_POINTER_BUILD_FUZZER=ON
           -DBUILD_TESTING=OFF
 
@@ -82,7 +79,6 @@ jobs:
       - name: configure
         run: >-
           cmake -S . -B build/ci
-          -DWINDOWS_POINTER_BUILD_PLUGIN=OFF
           -DBUILD_TESTING=ON
 
       - name: build

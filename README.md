@@ -8,46 +8,15 @@ machine: all 20 pointer speeds, Enhance pointer precision on and off, signed
 subpixel remainders, segment transitions, shared mouse state, and per-display
 scaling.
 
-The engine is a small, platform-independent C++ library. Version 1.0 ships its
-first desktop adapter for Hyprland. The engine itself does not know what
-Hyprland, Wayland, libinput, or even Linux is. A cursor was apparently still
-platform-exclusive software. it isn't now.
+The engine is a small, platform-independent C++ library. The only supported
+desktop adapter is KWin 6.8.3 on Plasma Wayland.
 
-## use it today: Hyprland
+## use it on Plasma Wayland
 
-Install and enable the adapter with `hyprpm`:
-
-```sh
-hyprpm add https://github.com/junaga/windows-pointer-linux
-hyprpm enable windows-pointer-linux
-hyprpm reload
-```
-
-Configure the same two controls exposed by Windows 11:
-
-```lua
-if hl.plugin.windows_pointer_linux then
-    hl.config({
-        plugin = {
-            windows_pointer_linux = {
-                pointer_speed = "10/20",
-                enhance_pointer_precision = true,
-            },
-        },
-    })
-end
-```
-
-`"10/20"` with EPP enabled is the Windows default. Leave
-`input.force_no_accel` disabled; it explicitly asks the compositor to bypass
-the accelerated desktop delta, including this one.
-
-Inspect the running adapter with `hyprctl windows-pointer-linux` or its JSON
-form, `hyprctl -j windows-pointer-linux`. The `reset` argument clears its
-diagnostics and session motion state. Hyprland plugins follow Hyprland's
-unstable C++ ABI, so rebuild the adapter after a compositor update. No root
-access, kernel module, system-library replacement, background daemon, or fake
-mouse is involved.
+See the [KWin build and session setup](kwin/README.md) for KWin 6.8.3,
+including repeated two-finger scroll acceleration and a faster transition
+from cursor motion to two-finger scrolling with libinput 1.32.0. The optional
+Plasma Touchpad settings patch adds an editable decimal scroll speed.
 
 ## what exact means
 
@@ -122,7 +91,7 @@ The platform adapter owns only the surrounding input facts:
 | Identify the cursor's display DPI | | yes |
 | Replace the normal desktop delta | | yes |
 | Preserve raw application input | | yes |
-| Pass through touchpads, pens, and virtual pointers | | yes |
+| Pass through pointer motion from touchpads, pens, and virtual pointers | | yes |
 
 To support another compositor, an adapter must:
 

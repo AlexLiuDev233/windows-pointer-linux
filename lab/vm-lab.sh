@@ -22,7 +22,6 @@ usage() {
     echo "commands:"
     echo "  provision-linux             create and start the Debian/Hyprland guest"
     echo "  wait-linux                  wait for cloud-init and SSH"
-    echo "  sync-linux                  copy the plugin and trace tools into Linux"
     echo "  provision-windows ISO       create and start a Windows 11 guest"
     echo "  start                       start both existing guests"
     echo "  stop                        gracefully stop both guests"
@@ -226,26 +225,6 @@ wait_linux() {
     done
     echo "timed out waiting for ${LINUX_NAME}" >&2
     exit 1
-}
-
-sync_linux() {
-    local address plugin
-    address=$(linux_ip)
-    plugin="${REPO_ROOT}/build/dev/windows-pointer-linux.so"
-    if [[ ! -f "${plugin}" ]]; then
-        echo "missing development plugin build: ${plugin}" >&2
-        exit 1
-    fi
-    ssh -i "${SSH_KEY}" -o StrictHostKeyChecking=accept-new \
-        "lab@${address}" \
-        "sudo chown -R lab:lab /home/lab && install -d ~/pointer-lab"
-    scp -i "${SSH_KEY}" -o StrictHostKeyChecking=accept-new \
-        "${plugin}" \
-        "${REPO_ROOT}/lab/compare-captures.py" \
-        "${REPO_ROOT}/lab/guest/guest-hyprctl.sh" \
-        "${REPO_ROOT}/tests/traces/discord-call.csv" \
-        "lab@${address}:pointer-lab/"
-    echo "Linux tools copied to lab@${address}:pointer-lab/"
 }
 
 sync_windows() {
@@ -476,9 +455,6 @@ case ${1:-} in
         ;;
     wait-linux)
         wait_linux
-        ;;
-    sync-linux)
-        sync_linux
         ;;
     sync-windows)
         sync_windows

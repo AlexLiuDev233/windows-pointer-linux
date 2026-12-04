@@ -35,7 +35,6 @@
         "LD_PRELOAD": ""
       },
       "cacheVariables": {
-        "WINDOWS_POINTER_BUILD_PLUGIN": "OFF",
         "WINDOWS_POINTER_ENABLE_SANITIZERS": "ON"
       }
     },
@@ -46,7 +45,6 @@
       "binaryDir": "${sourceDir}/build/benchmark",
       "cacheVariables": {
         "BUILD_TESTING": "OFF",
-        "WINDOWS_POINTER_BUILD_PLUGIN": "OFF",
         "WINDOWS_POINTER_BUILD_BENCHMARKS": "ON"
       }
     }

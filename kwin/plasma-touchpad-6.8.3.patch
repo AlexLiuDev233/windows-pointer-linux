@@ -1,0 +1,83 @@
+--- a/kcms/touchpad/ui/main.qml
++++ b/kcms/touchpad/ui/main.qml
+@@ -328,22 +328,28 @@
+                         20
+                     ]
+ 
++                    function closestPreset(factor: real): int {
++                        let closest = 0
++                        for (let index = 1; index < values.length; ++index) {
++                            if (Math.abs(values[index] - factor) < Math.abs(values[closest] - factor)) {
++                                closest = index
++                            }
++                        }
++                        return closest
++                    }
++
+                     QQC2.Slider {
+                         id: scrollFactor
+                         Layout.fillWidth: true
+                         Layout.columnSpan: 3
+ 
+                         from: 0
+-                        to: 14
++                        to: scrollProfile.values.length - 1
+                         stepSize: 1
+                         Kirigami.StyleHints.tickMarkStepSize: 1
+                         enabled: root.device
+ 
+-                        function indexOf(val) {
+-                            const index = scrollProfile.values.indexOf(val)
+-                            return index === -1 ? scrollProfile.values.indexOf(1) : index
+-                        }
+-                        value: indexOf(root.device?.scrollFactor ?? 1)
++                        value: scrollProfile.closestPreset(root.device?.scrollFactor ?? 1)
+ 
+                         onMoved: {
+                             if (root.device) {
+@@ -356,30 +362,35 @@
+                     QQC2.SpinBox {
+                         id: scrollFactorSpinBox
+ 
+-                        Layout.minimumWidth: Kirigami.Units.gridUnit * 4
++                        Layout.minimumWidth: Kirigami.Units.gridUnit * 5
+ 
+-                        from: 0
+-                        to: 14
++                        from: Math.round(scrollProfile.values[0] * 100)
++                        to: Math.round(scrollProfile.values[scrollProfile.values.length - 1] * 100)
+                         stepSize: 1
++                        editable: true
++                        enabled: root.device
+ 
+-                        function indexOf(val: real): int {
+-                            const index = scrollProfile.values.indexOf(val)
+-                            return index === -1 ? scrollProfile.values.indexOf(1) : index
++                        validator: DoubleValidator {
++                            bottom: scrollFactorSpinBox.from / 100
++                            top: scrollFactorSpinBox.to / 100
++                            decimals: 2
++                            notation: DoubleValidator.StandardNotation
++                            locale: scrollFactorSpinBox.locale.name
+                         }
+-                        value: indexOf(root.device?.scrollFactor ?? 1)
++                        value: Math.round((root.device?.scrollFactor ?? 1) * 100)
+ 
+-                        onValueChanged: {
++                        onValueModified: {
+                             if (root.device) {
+-                                root.device.scrollFactor = scrollProfile.values[value]
++                                root.device.scrollFactor = value / 100
+                             }
+                         }
+ 
+                         textFromValue: function(val, locale) {
+-                            return Number(val + 1).toLocaleString(locale, "d", 0)
++                            return Number(val / 100).toLocaleString(locale, "f", 2)
+                         }
+ 
+                         valueFromText: function(text, locale) {
+-                            return Number.fromLocaleString(locale, text) - 1
++                            return Math.round(Number.fromLocaleString(locale, text) * 100)
+                         }
+                     }

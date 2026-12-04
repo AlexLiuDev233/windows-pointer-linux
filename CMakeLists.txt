@@ -7,17 +7,6 @@ project(
   LANGUAGES CXX
 )
 
-if(WIN32)
-  set(WINDOWS_POINTER_PLUGIN_DEFAULT OFF)
-else()
-  set(WINDOWS_POINTER_PLUGIN_DEFAULT ON)
-endif()
-
-option(
-  WINDOWS_POINTER_BUILD_PLUGIN
-  "Build the Hyprland plugin"
-  ${WINDOWS_POINTER_PLUGIN_DEFAULT}
-)
 option(WINDOWS_POINTER_BUILD_TOOLS "Build trace and audit tools" ON)
 option(WINDOWS_POINTER_BUILD_BENCHMARKS "Build the pointer-path microbenchmark" OFF)
 option(WINDOWS_POINTER_BUILD_FUZZER "Build the libFuzzer target" OFF)
@@ -117,32 +106,6 @@ if(WINDOWS_POINTER_BUILD_FUZZER)
   )
 endif()
 
-if(WINDOWS_POINTER_BUILD_PLUGIN)
-  find_package(PkgConfig REQUIRED)
-  pkg_check_modules(HYPRLAND REQUIRED IMPORTED_TARGET hyprland)
-
-  add_library(windows-pointer-linux MODULE src/plugin.cpp)
-  windows_pointer_target_defaults(windows-pointer-linux)
-  if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-    target_compile_options(windows-pointer-linux PRIVATE -fno-gnu-unique)
-  endif()
-  target_compile_definitions(
-    windows-pointer-linux
-    PRIVATE WINDOWS_POINTER_VERSION="${PROJECT_VERSION}"
-  )
-  target_link_libraries(
-    windows-pointer-linux
-    PRIVATE
-      windows_pointer::engine
-      PkgConfig::HYPRLAND
-  )
-  set_target_properties(windows-pointer-linux PROPERTIES PREFIX "")
-  install(
-    TARGETS windows-pointer-linux
-    LIBRARY DESTINATION lib/hyprland/plugins
-  )
-endif()
-
 include(CTest)
 
 if(BUILD_TESTING)
@@ -164,6 +127,7 @@ if(BUILD_TESTING)
     windows_pointer_engine_test
     tests/engine_test.cpp
     tests/model_test.cpp
+    tests/repeated_scroll_test.cpp
     tests/scenario_test.cpp
   )
   windows_pointer_target_defaults(windows_pointer_engine_test)

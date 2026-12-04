@@ -115,27 +115,20 @@ Fractional transformed reports cannot be represented faithfully by the
 integer Windows routine. Passing them through is safer than quietly deleting
 motion. Quarter-turn rotations normally remain integral.
 
-## the shipped adapter
+## KWin adapter
 
-The first adapter hooks Hyprland's `CInputManager::onMouseMoved` immediately
-before a relative pointer event is consumed. For physical mice it reads
-libinput's unaccelerated device coordinates, asks the compositor which monitor
-contains the cursor, runs the shared engine, and replaces `event.delta`. The
-original compositor function then handles the event normally.
+The KWin 6.8.3 source patch keeps eligible libinput reports separate in
+`LibInput::Connection::processEvents`. It supplies the resulting desktop
+delta in `PointerInputRedirection::processMotion`, after KWin synchronizes the
+cursor with a tablet and before KWin updates the cursor position. The original
+unaccelerated delta goes through KWin’s normal relative-pointer path. The
+[KWin setup](../kwin/README.md) describes the session configuration.
 
-Touchpads, virtual pointers, missing devices, malformed coordinates, and
-non-integral transformed coordinates pass through. Status counters make every
-decision visible through `hyprctl windows-pointer-linux`.
-
-Hyprland's plugin ABI is intentionally unstable. The adapter verifies the
-complete compositor ABI hash at load time and refuses a mismatched build.
-That rebuild cost is confined to `src/plugin.cpp`; the engine and its tests do
-not depend on the compositor ABI.
-
-`input.force_no_accel` asks Hyprland to consume the unaccelerated stream and
-therefore bypasses the replaced desktop delta. It must remain disabled.
-Libinput `sensitivity` and `accel_profile` do not shape the normal cursor while
-the adapter is active because their accelerated result is replaced.
+The optional two-finger scroll accelerator tracks completed libinput finger
+scroll sequences per device and axis. The KWin adapter scales the continuous
+delta after applying the touchpad’s configured scroll factor and forwards
+zero-valued stop events. The libinput 1.32.0 patch handles the earlier
+transition from single-finger pointer motion to a two-finger gesture.
 
 ## porting to another compositor
 

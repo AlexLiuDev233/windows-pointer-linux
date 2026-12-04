@@ -1,0 +1,75 @@
+--- a/src/input.cpp
++++ b/src/input.cpp
+@@ -51,6 +51,7 @@
+ #include "wayland/surface.h"
+ #include "wayland/tablet_v2.h"
+ #include "wayland_server.h"
++#include "windows_pointer/konsole_scroll.h"
+ #include "workspace.h"
+ #include "xdgactivationv1.h"
+ #include "xkb.h"
+@@ -2099,6 +2100,8 @@
+  */
+ class ForwardInputFilter : public InputEventFilter
+ {
++    WindowsPointer::KonsoleScroll m_konsoleScroll;
++
+ public:
+     ForwardInputFilter()
+         : InputEventFilter(InputFilterOrder::Forward)
+@@ -2106,6 +2109,7 @@
+     }
+     bool pointerMotion(PointerMotionEvent *event) override
+     {
++        m_konsoleScroll.cancel();
+         auto seat = waylandServer()->seat();
+         seat->setTimestamp(event->timestamp);
+ 
+@@ -2121,6 +2125,7 @@
+     }
+     bool pointerButton(PointerButtonEvent *event) override
+     {
++        m_konsoleScroll.cancel();
+         auto seat = waylandServer()->seat();
+         seat->setTimestamp(event->timestamp);
+         seat->notifyPointerButton(event->nativeButton, event->state);
+@@ -2136,11 +2141,14 @@
+     {
+         auto seat = waylandServer()->seat();
+         seat->setTimestamp(event->timestamp);
+-        seat->notifyPointerAxis(event->orientation, event->delta, event->deltaV120, event->source, event->inverted);
++        if (!m_konsoleScroll.handle(seat, *event)) {
++            seat->notifyPointerAxis(event->orientation, event->delta, event->deltaV120, event->source, event->inverted);
++        }
+         return true;
+     }
+     bool keyboardKey(KeyboardKeyEvent *event) override
+     {
++        m_konsoleScroll.cancel();
+         input()->keyboard()->update();
+         auto seat = waylandServer()->seat();
+         seat->setTimestamp(event->timestamp);
+@@ -2192,6 +2200,7 @@
+     }
+     bool pinchGestureBegin(PointerPinchGestureBeginEvent *event) override
+     {
++        m_konsoleScroll.cancel();
+         auto seat = waylandServer()->seat();
+         seat->setTimestamp(event->time);
+         seat->startPointerPinchGesture(event->fingerCount);
+@@ -2221,6 +2230,7 @@
+ 
+     bool swipeGestureBegin(PointerSwipeGestureBeginEvent *event) override
+     {
++        m_konsoleScroll.cancel();
+         auto seat = waylandServer()->seat();
+         seat->setTimestamp(event->time);
+         seat->startPointerSwipeGesture(event->fingerCount);
+@@ -2249,6 +2259,7 @@
+     }
+     bool holdGestureBegin(PointerHoldGestureBeginEvent *event) override
+     {
++        m_konsoleScroll.cancel();
+         auto seat = waylandServer()->seat();
+         seat->setTimestamp(event->time);
+         seat->startPointerHoldGesture(event->fingerCount);

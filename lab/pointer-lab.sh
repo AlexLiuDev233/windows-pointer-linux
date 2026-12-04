@@ -8,10 +8,9 @@ WINDOWS_NAME=wplab-windows
 LINUX_NAME=wplab-linux
 
 usage() {
-    echo "usage: $0 <start|test|status|stop|screenshot> [arguments]"
+    echo "usage: $0 <start|status|stop|screenshot> [arguments]"
     echo
     echo "  start                  start and prepare both friendly VMs"
-    echo "  test [TRACE]           run the fully automated dual-VM test"
     echo "  status                 show VM, synthetic HID, and Bluetooth safety state"
     echo "  stop                   clean up synthetic devices and stop both VMs"
     echo "  screenshot VM [FILE]   capture windows or linux without opening a viewer"
@@ -57,25 +56,11 @@ start_lab() {
     "${SCRIPT_DIR}/vm-lab.sh" start
     "${SCRIPT_DIR}/vm-lab.sh" wait-linux
     prepare_windows
-    "${SCRIPT_DIR}/vm-lab.sh" sync-linux
     "${SCRIPT_DIR}/vm-lab.sh" sync-windows
     echo
     echo "Pointer Lab ready:"
     echo "  Linux:  $(guest_ip "${LINUX_NAME}")"
     echo "  Windows: $(guest_ip "${WINDOWS_NAME}")"
-    echo "  Safe automated test: ${SCRIPT_DIR}/pointer-lab.sh test"
-}
-
-run_test() {
-    local trace=${1:-}
-    cmake --build "${REPO_ROOT}/build/dev"
-    cmake --build "${REPO_ROOT}/build/windows-capture"
-    start_lab
-    if [[ -n "${trace}" ]]; then
-        "${SCRIPT_DIR}/run-digital-test.sh" "${trace}"
-    else
-        "${SCRIPT_DIR}/run-digital-test.sh"
-    fi
 }
 
 show_status() {
@@ -116,9 +101,6 @@ take_screenshot() {
 case ${1:-} in
     start)
         start_lab
-        ;;
-    test)
-        run_test "${2:-}"
         ;;
     status)
         show_status

@@ -1,0 +1,76 @@
+--- a/src/backends/libinput/connection.cpp
++++ b/src/backends/libinput/connection.cpp
+@@ -330,18 +330,22 @@
+         }
+         case LIBINPUT_EVENT_POINTER_SCROLL_FINGER: {
+             const PointerEvent *pointerEvent = static_cast<PointerEvent *>(event.get());
++            auto *device = pointerEvent->device();
++            const auto time = pointerEvent->time();
++#ifndef KWIN_BUILD_TESTING
++            const bool accelerate = device->isTouchpad() && device->isScrollTwoFinger() && WindowsPointer::repeatedScrollEnabled();
++#endif
+             const auto axes = pointerEvent->axis();
+             for (const PointerAxis &axis : axes) {
+-                Q_EMIT pointerEvent->device()->pointerAxisChanged(axis,
+-                                                                  pointerEvent->scrollValue(axis),
+-                                                                  0,
+-                                                                  PointerAxisSource::Finger,
+-                                                                  pointerEvent->device()->isNaturalScroll(),
+-                                                                  false,
+-                                                                  pointerEvent->time(),
+-                                                                  pointerEvent->device());
++                auto delta = pointerEvent->scrollValue(axis);
++#ifndef KWIN_BUILD_TESTING
++                if (accelerate) {
++                    delta = device->accelerateRepeatedScroll(axis, delta, time);
++                }
++#endif
++                Q_EMIT device->pointerAxisChanged(axis, delta, 0, PointerAxisSource::Finger, device->isNaturalScroll(), false, time, device);
+             }
+-            Q_EMIT pointerEvent->device()->pointerFrame(pointerEvent->device());
++            Q_EMIT device->pointerFrame(device);
+             break;
+         }
+         case LIBINPUT_EVENT_POINTER_SCROLL_CONTINUOUS: {
+--- a/src/backends/libinput/device.cpp
++++ b/src/backends/libinput/device.cpp
+@@ -601,6 +601,8 @@
+     if (libinput_device_config_scroll_set_method(m_device, method) == LIBINPUT_CONFIG_STATUS_SUCCESS) {
+         if (!isCurrent) {
+             m_scrollMethod = method;
++            m_horizontalScroll = {};
++            m_verticalScroll = {};
+             Q_EMIT scrollMethodChanged();
+             writeEntry(ConfigKey::ScrollMethod, (quint32)method);
+         }
+--- a/src/backends/libinput/device.h
++++ b/src/backends/libinput/device.h
+@@ -10,6 +10,7 @@
+ 
+ #include "core/backendoutput.h"
+ #include "core/inputdevice.h"
++#include "windows_pointer/repeated_scroll.h"
+ 
+ #include <libinput.h>
+ 
+@@ -433,6 +434,11 @@
+     {
+         return m_scrollMethod & LIBINPUT_CONFIG_SCROLL_2FG;
+     }
++    qreal accelerateRepeatedScroll(PointerAxis axis, qreal delta, std::chrono::microseconds time)
++    {
++        auto &scroll = axis == PointerAxis::Horizontal ? m_horizontalScroll : m_verticalScroll;
++        return scroll.apply(delta, time);
++    }
+     void setScrollTwoFinger(bool set)
+     {
+         setScrollMethod(set, LIBINPUT_CONFIG_SCROLL_2FG);
+@@ -912,6 +918,8 @@
+     qreal m_defaultPointerAcceleration;
+     qreal m_pointerAcceleration;
+     qreal m_scrollFactor;
++    WindowsPointer::RepeatedScroll m_horizontalScroll;
++    WindowsPointer::RepeatedScroll m_verticalScroll;
+     quint32 m_supportedPointerAccelerationProfiles;
+     enum libinput_config_accel_profile m_defaultPointerAccelerationProfile;
+     enum libinput_config_accel_profile m_pointerAccelerationProfile;

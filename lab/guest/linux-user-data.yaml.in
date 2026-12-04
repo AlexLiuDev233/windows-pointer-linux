@@ -30,7 +30,6 @@ packages:
   - git
   - greetd
   - hyprland
-  - hyprland-dev
   - jq
   - libinput-tools
   - mesa-utils

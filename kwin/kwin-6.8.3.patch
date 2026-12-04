@@ -1,0 +1,120 @@
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index e9f7683..c7dfef1 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -18,6 +18,9 @@ if (KWIN_BUILD_KCMS)
+ endif()
+ 
+ add_library(kwin SHARED)
++target_sources(kwin PRIVATE windows_pointer/adapter.cpp windows_pointer/engine.cpp)
++target_include_directories(kwin PRIVATE windows_pointer/include)
++kde_source_files_enable_exceptions(windows_pointer/engine.cpp)
+ target_include_directories(kwin INTERFACE "$<INSTALL_INTERFACE:${KDE_INSTALL_INCLUDEDIR}/kwin>")
+ set_target_properties(kwin PROPERTIES
+    VERSION ${PROJECT_VERSION}
+diff --git a/src/backends/libinput/connection.cpp b/src/backends/libinput/connection.cpp
+index ba9dcb5..e4e137a 100644
+--- a/src/backends/libinput/connection.cpp
++++ b/src/backends/libinput/connection.cpp
+@@ -18,6 +18,7 @@
+ #include "core/outputbackend.h"
+ #include "main.h"
+ #include "window.h"
++#include "windows_pointer/adapter.h"
+ #include "workspace.h"
+ #endif
+ 
+@@ -366,12 +367,24 @@ void Connection::processEvents()
+         }
+         case LIBINPUT_EVENT_POINTER_MOTION: {
+             PointerEvent *pe = static_cast<PointerEvent *>(event.get());
++#ifndef KWIN_BUILD_TESTING
++            if (WindowsPointer::handlesDevice(pe->device())) {
++                Q_EMIT pe->device()->pointerMotion(pe->delta(), pe->deltaUnaccelerated(), pe->time(), pe->device());
++                Q_EMIT pe->device()->pointerFrame(pe->device());
++                break;
++            }
++#endif
+             auto delta = pe->delta();
+             auto deltaNonAccel = pe->deltaUnaccelerated();
+             auto latestTime = pe->time();
+             auto it = m_eventQueue.begin();
+             while (it != m_eventQueue.end()) {
+                 if ((*it)->type() == LIBINPUT_EVENT_POINTER_MOTION) {
++#ifndef KWIN_BUILD_TESTING
++                    if (WindowsPointer::handlesDevice((*it)->device())) {
++                        break;
++                    }
++#endif
+                     std::unique_ptr<PointerEvent> p{static_cast<PointerEvent *>(it->release())};
+                     delta += p->delta();
+                     deltaNonAccel += p->deltaUnaccelerated();
+diff --git a/src/backends/libinput/device.cpp b/src/backends/libinput/device.cpp
+index ec52ac4..d808551 100644
+--- a/src/backends/libinput/device.cpp
++++ b/src/backends/libinput/device.cpp
+@@ -346,6 +346,7 @@ Device::Device(libinput_device *device, QObject *parent)
+     , m_lidSwitch(m_switch ? libinput_device_switch_has_switch(m_device, LIBINPUT_SWITCH_LID) : false)
+     , m_tabletSwitch(m_switch ? libinput_device_switch_has_switch(m_device, LIBINPUT_SWITCH_TABLET_MODE) : false)
+     , m_touchpad(m_pointer && udev_device_get_property_value(libinput_device_get_udev_device(m_device), "ID_INPUT_TOUCHPAD"))
++    , m_mouse(m_pointer && udev_device_get_property_value(libinput_device_get_udev_device(m_device), "ID_INPUT_MOUSE"))
+     , m_name(QString::fromLocal8Bit(libinput_device_get_name(m_device)))
+     , m_sysName(QString::fromLocal8Bit(libinput_device_get_sysname(m_device)))
+     , m_sysPath(QString::fromLocal8Bit(udev_device_get_syspath(libinput_device_get_udev_device(m_device))))
+@@ -468,6 +469,14 @@ Device::~Device()
+     libinput_device_unref(m_device);
+ }
+ 
++bool Device::isPhysicalMouse() const
++{
++    return m_mouse && !m_touchpad && !m_touch && !m_tabletTool && !m_tabletPad
++        && m_sysPath.startsWith(QLatin1String("/sys/devices/"))
++        && (!m_sysPath.startsWith(QLatin1String("/sys/devices/virtual/"))
++            || (m_busType == BUS_BLUETOOTH && m_sysPath.startsWith(QLatin1String("/sys/devices/virtual/misc/uhid/"))));
++}
++
+ Device *Device::get(libinput_device *native)
+ {
+     return static_cast<Device *>(libinput_device_get_user_data(native));
+diff --git a/src/backends/libinput/device.h b/src/backends/libinput/device.h
+index f9343dc..5a85ef5 100644
+--- a/src/backends/libinput/device.h
++++ b/src/backends/libinput/device.h
+@@ -218,6 +218,7 @@ public:
+     {
+         return m_pointer;
+     }
++    bool isPhysicalMouse() const;
+     bool isTouchpad() const override
+     {
+         return m_touchpad &&
+@@ -863,6 +864,7 @@ private:
+     bool m_lidSwitch = false;
+     bool m_tabletSwitch = false;
+     bool m_touchpad = false;
++    bool m_mouse = false;
+     QString m_name;
+     QString m_sysName;
+     QString m_sysPath;
+diff --git a/src/pointer_input.cpp b/src/pointer_input.cpp
+index 954d8f5..abff121 100644
+--- a/src/pointer_input.cpp
++++ b/src/pointer_input.cpp
+@@ -32,6 +32,7 @@
+ #include "wayland/surface.h"
+ #include "wayland_server.h"
+ #include "window.h"
++#include "windows_pointer/adapter.h"
+ #include "workspace.h"
+ // KDecoration
+ #include <KDecoration3/Decoration>
+@@ -254,7 +255,8 @@ void PointerInputRedirection::processMotion(const QPointF &delta, const QPointF
+             m_pos = *position;
+         }
+     }
+-    processMotionInternal(m_pos + delta, delta, deltaNonAccelerated, time, device, MotionType::Motion);
++    const QPointF desktopDelta = inited() ? WindowsPointer::desktopDelta(delta, deltaNonAccelerated, m_pos, device) : delta;
++    processMotionInternal(m_pos + desktopDelta, desktopDelta, deltaNonAccelerated, time, device, MotionType::Motion);
+ }
+ 
+ void PointerInputRedirection::processMotionInternal(const QPointF &pos, const QPointF &delta, const QPointF &deltaNonAccelerated, std::chrono::microseconds time, InputDevice *device, MotionType type)

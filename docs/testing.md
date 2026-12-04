@@ -89,7 +89,6 @@ Clang's libFuzzer drives arbitrary initial settings, display DPIs, and
 ```sh
 cmake -S . -B build/fuzz -G Ninja \
   -DCMAKE_CXX_COMPILER=clang++ \
-  -DWINDOWS_POINTER_BUILD_PLUGIN=OFF \
   -DWINDOWS_POINTER_BUILD_FUZZER=ON \
   -DBUILD_TESTING=OFF
 cmake --build build/fuzz
@@ -113,36 +112,9 @@ Its CSV output contains every input and accelerated result. Traces can be
 captured, reviewed, and diffed without introducing a bespoke binary format
 that only its author remembers three weeks later.
 
-## adapter integration
+## Adapter integration
 
-The shipped adapter has an end-to-end Linux test:
-
-```sh
-scripts/live-test.sh build/dev
-```
-
-The script creates a temporary `/dev/uinput` mouse, sends a raw report through
-uinput, libinput, and a running Hyprland session, then verifies the adapter's
-per-device diagnostics. It needs write access to `/dev/uinput`; a normal
-desktop logind ACL is sufficient. The helper destroys the temporary device on
-exit.
-
-Runtime diagnostics are available with:
-
-```sh
-hyprctl windows-pointer-linux
-hyprctl -j windows-pointer-linux
-hyprctl windows-pointer-linux reset
-```
-
-The integration test proves that a real report reaches the engine through the
-complete adapter path. Exact arithmetic remains in the isolated engine tests.
-Another physical mouse can move during a live test and deliberately shares the
-same Windows session state, so treating one injected report as a fresh engine
-would test the wrong architecture.
-
-Future adapters should provide an equivalent synthetic end-to-end test for
-their own input path.
+See [KWin setup](../kwin/README.md) for testing in a Plasma Wayland session.
 
 ## benchmark
 

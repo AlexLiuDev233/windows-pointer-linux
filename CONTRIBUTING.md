@@ -17,20 +17,12 @@ For engine, tool, and test work on any supported platform:
 
 ```sh
 cmake -S . -B build/engine -G Ninja \
-  -DWINDOWS_POINTER_BUILD_PLUGIN=OFF \
   -DBUILD_TESTING=ON
 cmake --build build/engine
 ctest --test-dir build/engine --output-on-failure
 ```
 
-On a Linux system with development headers matching the running Hyprland
-build, the development preset also builds the shipped adapter:
-
-```sh
-cmake --preset dev
-cmake --build --preset dev
-ctest --preset dev
-```
+For the desktop adapter, see the [KWin build instructions](kwin/README.md).
 
 Run the sanitizer configuration before submitting engine changes:
 
@@ -40,7 +32,7 @@ cmake --build --preset sanitize
 ctest --preset sanitize
 ```
 
-The fuzzer, trace replay tool, benchmark, and live integration test are
+The fuzzer, trace replay tool, and benchmark are
 documented in [testing](docs/testing.md).
 
 ## changing the engine
@@ -74,15 +66,8 @@ Adapter changes must preserve the contract in
 - only normal accelerated desktop motion is replaced;
 - application raw input and unsupported device classes pass through.
 
-The shipped adapter should additionally pass:
-
-```sh
-scripts/live-test.sh build/dev
-```
-
-Unload a locally loaded plugin before overwriting the same shared-object path.
-The compositor executes that file in-process; replacing mapped code is not a
-hot-reload protocol, however optimistic the shell prompt appears.
+Verify adapter changes in a fresh Plasma Wayland session. Do not overwrite a
+mapped library in place or restart the user's running compositor.
 
 ## adding an adapter
 
