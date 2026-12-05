@@ -1,28 +1,108 @@
 --- a/src/evdev-mt-touchpad-gestures.c
 +++ b/src/evdev-mt-touchpad-gestures.c
-@@ -1426,7 +1426,17 @@
--	/* If both touches moved less than a mm, we cannot decide yet */
--	if (first_mm < 1 && second_mm < 1)
--		return;
--
-+	if (tp->gesture.scroll_from_pointer && tp->thumb.state == THUMB_STATE_FINGER &&
-+	    (first_mm >= 0.5 || second_mm >= 0.5) &&
-+	    tp_gesture_scroll_contacts_are_close(distance_mm) &&
-+	    (first_mm < 0.5 || second_mm < 0.5 ||
-+	     tp_gesture_same_directions(tp_gesture_get_direction(tp, first),
-+					tp_gesture_get_direction(tp, second)))) {
+@@ -42,6 +42,7 @@
+ 
+ #define HOLD_AND_MOTION_THRESHOLD 0.5 /* mm */
+ #define PINCH_DISAMBIGUATION_MOVE_THRESHOLD 1.5 /* mm */
++#define EARLY_SCROLL_MOVE_THRESHOLD 0.5 /* mm */
+ #define DRAG_3FG_OR_SWIPE_MOVE_THRESHOLD 5 /* mm */
+ 
+ enum gesture_event {
+@@ -1423,6 +1424,25 @@
+ 	delta.y = abs(first->point.y - second->point.y);
+ 	distance_mm = evdev_device_unit_delta_to_mm(tp->device, &delta);
+ 
++	/* Parallel motion is enough to distinguish a scroll before either
++	 * contact reaches the usual pinch/scroll threshold. When coming from
++	 * pointer motion, allow one finger to start moving ahead of the other.
++	 */
++	if (tp->gesture.finger_count == 2 &&
++	    !tp->buttons.state &&
++	    tp->scroll.method == LIBINPUT_CONFIG_SCROLL_2FG &&
++	    (tp->gesture.enabled || tp->gesture.scroll_from_pointer) &&
++	    tp->thumb.state == THUMB_STATE_FINGER &&
++	    max(first_mm, second_mm) >= EARLY_SCROLL_MOVE_THRESHOLD &&
++	    (min(first_mm, second_mm) >= EARLY_SCROLL_MOVE_THRESHOLD
++		     ? tp_gesture_same_directions(tp_gesture_get_direction(tp, first),
++						  tp_gesture_get_direction(tp, second))
++		     : (tp->gesture.scroll_from_pointer &&
++			tp_gesture_scroll_contacts_are_close(distance_mm)))) {
 +		tp_gesture_handle_event(tp, GESTURE_EVENT_SCROLL_START, time);
 +		return;
 +	}
 +
-+	/* If both touches moved less than a mm, we cannot decide yet */
-+	if (first_mm < 1 && second_mm < 1)
-+		return;
-+
- 	/* If both touches are within 7mm vertically and 40mm horizontally
- 	 * past the timeout, assume scroll/swipe */
- 	if ((!tp->gesture.enabled || (distance_mm.x < 40.0 && distance_mm.y < 7.0)) &&
-@@ -2090,6 +2100,8 @@
+ 	/* If both touches moved less than a mm, we cannot decide yet */
+ 	if (first_mm < 1 && second_mm < 1)
+ 		return;
+@@ -1672,7 +1692,7 @@
+ }
+ 
+ static void
+-tp_gesture_handle_state_scroll_start(struct tp_dispatch *tp, usec_t time)
++tp_gesture_handle_state_scroll(struct tp_dispatch *tp, usec_t time)
+ {
+ 	struct device_float_coords raw;
+ 	struct normalized_coords delta;
+@@ -1699,38 +1719,11 @@
+ 	if (normalized_is_zero(delta))
+ 		return;
+ 
+-	tp_gesture_init_scroll(tp);
+-	tp->gesture.state = GESTURE_STATE_SCROLL;
+-}
+-
+-static void
+-tp_gesture_handle_state_scroll(struct tp_dispatch *tp, usec_t time)
+-{
+-	struct device_float_coords raw;
+-	struct normalized_coords delta;
+-
+-	if (tp->scroll.method != LIBINPUT_CONFIG_SCROLL_2FG)
+-		return;
+-
+-	/* We may confuse a pinch for a scroll initially,
+-	 * allow ourselves to correct our guess.
+-	 */
+-	if (usec_cmp(time,
+-		     usec_add(tp->gesture.initial_time,
+-			      DEFAULT_GESTURE_PINCH_TIMEOUT)) < 0 &&
+-	    tp_gesture_is_pinch(tp)) {
+-		tp_gesture_handle_event(tp, GESTURE_EVENT_PINCH_START, time);
+-		return;
++	if (tp->gesture.state == GESTURE_STATE_SCROLL_START) {
++		tp_gesture_init_scroll(tp);
++		tp->gesture.state = GESTURE_STATE_SCROLL;
+ 	}
+ 
+-	raw = tp_get_average_touches_delta(tp);
+-
+-	/* scroll is not accelerated by default */
+-	delta = tp_filter_scroll(tp, &raw, time);
+-
+-	if (normalized_is_zero(delta))
+-		return;
+-
+ 	tp_gesture_apply_scroll_constraints(tp, &raw, &delta, time);
+ 	evdev_post_scroll(tp->device,
+ 			  time,
+@@ -1956,14 +1949,11 @@
+ 		tp_gesture_handle_state_hold_and_pointer_motion(tp, time);
+ 		REMEMBER_TRANSITION(transition_state, tp->gesture.state);
+ 	}
+-	if (tp->gesture.state == GESTURE_STATE_SCROLL) {
++	if (!ignore_motion && (tp->gesture.state == GESTURE_STATE_SCROLL ||
++			       tp->gesture.state == GESTURE_STATE_SCROLL_START)) {
+ 		tp_gesture_handle_state_scroll(tp, time);
+ 		REMEMBER_TRANSITION(transition_state, tp->gesture.state);
+ 	}
+-	if (tp->gesture.state == GESTURE_STATE_SCROLL_START) {
+-		tp_gesture_handle_state_scroll_start(tp, time);
+-		REMEMBER_TRANSITION(transition_state, tp->gesture.state);
+-	}
+ 	if (tp->gesture.state == GESTURE_STATE_SWIPE) {
+ 		tp_gesture_handle_state_swipe(tp, time);
+ 		REMEMBER_TRANSITION(transition_state, tp->gesture.state);
+@@ -2090,6 +2080,8 @@
  static void
  tp_gesture_end(struct tp_dispatch *tp, usec_t time, enum gesture_cancelled cancelled)
  {
@@ -31,7 +111,7 @@
  	switch (tp->gesture.state) {
  	case GESTURE_STATE_NONE:
  	case GESTURE_STATE_UNKNOWN:
-@@ -2234,6 +2246,21 @@
+@@ -2234,6 +2226,21 @@
  	abort();
  }
  
@@ -53,12 +133,17 @@
  void
  tp_gesture_update_finger_state(struct tp_dispatch *tp, usec_t time)
  {
-@@ -2246,11 +2273,21 @@
+@@ -2246,11 +2253,26 @@
  	}
  
  	if (active_touches != tp->gesture.finger_count) {
 +		const bool scroll_from_pointer = active_touches == 2 &&
 +			tp_gesture_can_start_scroll_from_pointer(tp);
++		const bool scroll_from_hold = active_touches == 2 &&
++			tp->gesture.finger_count == 1 &&
++			tp->gesture.state == GESTURE_STATE_HOLD &&
++			tp->scroll.method == LIBINPUT_CONFIG_SCROLL_2FG &&
++			!tp->buttons.state && !tp_tap_dragging(tp);
 +		tp->gesture.scroll_from_pointer = false;
 +
  		/* If all fingers are lifted immediately end the gesture */
@@ -66,24 +151,27 @@
  			tp_gesture_stop(tp, time);
  			tp->gesture.finger_count = 0;
  			tp->gesture.finger_count_pending = 0;
-+		} else if (scroll_from_pointer) {
++		} else if (scroll_from_pointer || scroll_from_hold) {
 +			tp_gesture_cancel(tp, time);
 +			libinput_timer_cancel(&tp->gesture.finger_count_switch_timer);
 +			tp->gesture.finger_count = active_touches;
 +			tp->gesture.finger_count_pending = 0;
-+			tp->gesture.scroll_from_pointer = true;
++			tp->gesture.scroll_from_pointer = scroll_from_pointer;
  			/* Immediately switch to new mode to avoid initial latency */
  		} else if (!tp_gesture_debounce_finger_changes(tp)) {
  			tp->gesture.finger_count = active_touches;
 --- a/src/evdev-mt-touchpad-thumb.c
 +++ b/src/evdev-mt-touchpad-thumb.c
-@@ -300,6 +300,16 @@
+@@ -300,6 +300,19 @@
  	distance.x = abs(first->point.x - second->point.x);
  	distance.y = abs(first->point.y - second->point.y);
  	mm = evdev_device_unit_delta_to_mm(tp->device, &distance);
++	/* Do not reject an interior second finger on speed alone when the
++	 * contacts are in the same horizontal band, even if spread wide.
++	 */
 +	if (newest && tp->nfingers_down == 2 &&
 +	    tp_gesture_can_start_scroll_from_pointer(tp) &&
-+	    tp_gesture_scroll_contacts_are_close(mm) &&
++	    (mm.y < SCROLL_MM_Y || tp_gesture_scroll_contacts_are_close(mm)) &&
 +	    first->point.y < tp->thumb.lower_thumb_line &&
 +	    !tp_thumb_detect_pressure_size(tp, newest) &&
 +	    newest->palm.state == PALM_NONE &&
@@ -119,10 +207,35 @@
  
 --- a/test/test-touchpad.c
 +++ b/test/test-touchpad.c
-@@ -559,6 +559,29 @@
+@@ -559,6 +559,77 @@
  }
  END_TEST
  
++START_TEST(touchpad_2fg_scroll_small_parallel_motion)
++{
++	struct litest_device *dev = litest_current_device();
++	struct libinput *li = dev->libinput;
++
++	litest_enable_2fg_scroll(dev);
++	litest_disable_tap(dev->libinput_device);
++	litest_disable_hold_gestures(dev->libinput_device);
++	litest_drain_events(li);
++
++	litest_with_event_frame(dev) {
++		litest_touch_down(dev, 0, 45, 50);
++		litest_touch_down(dev, 1, 65, 50);
++	}
++	litest_assert_empty_queue(li);
++
++	/* Both fingers move about 1 mm in total. */
++	litest_touch_move_two_touches(dev, 45, 50, 65, 50, 0, 2, 2);
++	litest_assert_only_axis_events(li, LIBINPUT_EVENT_POINTER_SCROLL_FINGER);
++
++	litest_touch_up(dev, 1);
++	litest_touch_up(dev, 0);
++}
++END_TEST
++
 +START_TEST(touchpad_2fg_scroll_from_pointer_motion)
 +{
 +	struct litest_device *dev = litest_current_device();
@@ -146,14 +259,39 @@
 +}
 +END_TEST
 +
++START_TEST(touchpad_2fg_scroll_from_pointer_motion_wide)
++{
++	struct litest_device *dev = litest_current_device();
++	struct libinput *li = dev->libinput;
++
++	litest_enable_2fg_scroll(dev);
++	litest_disable_tap(dev->libinput_device);
++	litest_disable_hold_gestures(dev->libinput_device);
++	litest_drain_events(li);
++
++	litest_touch_down(dev, 0, 20, 20);
++	litest_touch_move_to(dev, 0, 20, 20, 20, 50, 16);
++	litest_assert_only_typed_events(li, LIBINPUT_EVENT_POINTER_MOTION);
++
++	litest_touch_down(dev, 1, 80, 50);
++	litest_touch_move_two_touches(dev, 20, 50, 80, 50, 0, 4, 5);
++	litest_assert_only_axis_events(li, LIBINPUT_EVENT_POINTER_SCROLL_FINGER);
++
++	litest_touch_up(dev, 1);
++	litest_touch_up(dev, 0);
++}
++END_TEST
++
  START_TEST(touchpad_2fg_scroll_from_btnareas)
  {
  	struct litest_device *dev = litest_current_device();
-@@ -7736,6 +7759,7 @@
+@@ -7736,6 +7807,9 @@
  
  	litest_add(touchpad_2fg_scroll_slow_distance, LITEST_TOUCHPAD, LITEST_SINGLE_TOUCH);
  	litest_add(touchpad_2fg_scroll_return_to_motion, LITEST_TOUCHPAD, LITEST_SINGLE_TOUCH);
++	litest_add_for_device(touchpad_2fg_scroll_small_parallel_motion, LITEST_SYNAPTICS_I2C);
 +	litest_add_for_device(touchpad_2fg_scroll_from_pointer_motion, LITEST_SYNAPTICS_I2C);
++	litest_add_for_device(touchpad_2fg_scroll_from_pointer_motion_wide, LITEST_SYNAPTICS_I2C);
  	litest_add(touchpad_2fg_scroll_source, LITEST_TOUCHPAD, LITEST_SINGLE_TOUCH);
  	litest_add(touchpad_2fg_scroll_semi_mt, LITEST_SEMI_MT, LITEST_SINGLE_TOUCH);
  	litest_add(touchpad_2fg_scroll_from_btnareas, LITEST_TOUCHPAD, LITEST_SINGLE_TOUCH);

@@ -113,11 +113,13 @@ system compositor on the next session.
 
 KWin receives the scroll events after libinput recognizes the gesture. On
 libinput 1.32.0, apply the companion patch to the source for your installed
-package to start recognizing two-finger scrolling promptly when a second
-finger joins an ongoing single-finger motion. The patch uses a half-millimeter
-movement threshold for two nearby contacts. It allows a wider finger gap
-away from the click and palm regions during pointer motion, and keeps
-libinput’s pinch correction and drag handling.
+package. It recognizes parallel two-finger motion after each finger moves
+0.5 mm and sends the first scroll delta in the same input report. When a
+second finger joins an ongoing pointer motion, nearby fingers can start
+scrolling as soon as either finger moves 0.5 mm. The patch also allows wider
+horizontal finger spacing away from the click and palm regions, where speed
+alone could otherwise cause the second finger to be treated as a thumb.
+Libinput still checks for pinches, taps, and dragging.
 
 From the repository root, build libinput with the distribution’s usual
 dependencies and options. The following commands use the Arch session bundle
