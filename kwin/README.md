@@ -1,4 +1,4 @@
-# KWin 6.8.3 on Plasma Wayland
+# KWin 6.8 on Plasma Wayland
 
 The adapter runs in KWin’s libinput path. It preserves physical mouse report
 boundaries, shares the engine across mice, and uses the scale of the output
@@ -14,8 +14,8 @@ your installed release. Run the adapter’s preparation script after applying
 the distribution patches and before configuring KWin.
 
 ```sh
-bash kwin/prepare.sh /path/to/kwin-6.8.3
-cmake -S /path/to/kwin-6.8.3 -B build/kwin-compositor -G Ninja \
+bash kwin/prepare.sh /path/to/kwin-6.8.4
+cmake -S /path/to/kwin-6.8.4 -B build/kwin-compositor -G Ninja \
   -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
   -DKDE_INSTALL_LIBEXECDIR=lib -DBUILD_TESTING=OFF
 cmake --build build/kwin-compositor --target kwin
@@ -49,7 +49,7 @@ windows and takes effect at the next login.
 
 ## Fine touchpad scroll speed
 
-Plasma Desktop 6.8.3 uses preset positions for the touchpad scroll speed
+Plasma Desktop 6.8 uses preset positions for the touchpad scroll speed
 slider. KWin already stores a per-device decimal factor. The optional
 Touchpad settings patch keeps the preset slider and makes the adjacent field
 editable in increments of 0.01. The field shows the actual multiplier, not
@@ -59,8 +59,8 @@ With the Qt 6, KDE Frameworks and extra-cmake-modules development packages
 installed, build the settings module from the matching Plasma Desktop source:
 
 ```sh
-plasma_src=/path/to/plasma-desktop-6.8.3
-patch --forward -d "$plasma_src" -p1 < kwin/plasma-touchpad-6.8.3.patch
+plasma_src=/path/to/plasma-desktop-6.8.4
+patch --forward --fuzz=0 -d "$plasma_src" -p1 < kwin/plasma-touchpad-6.8.3.patch
 cmake -S kwin/touchpad-kcm -B build/touchpad-kcm -G Ninja \
   -DPLASMA_DESKTOP_SOURCE_DIR="$plasma_src"
 cmake --build build/touchpad-kcm --target kcm_touchpad
@@ -143,3 +143,47 @@ Sign out and back in, move the cursor with one finger, and place a second
 finger nearby while continuing the motion. The launcher uses system libinput
 if the installed library changes. Removing `system-libinput.sha256` from the
 bundle restores system libinput on the next session.
+
+## Rebuild automatically after Arch package updates
+
+Set up the user-session bundle above and install the build tools and
+dependencies for the components you use. Check the Arch packaging recipes
+for the matching releases. The hooks use Git, GnuPG and makepkg to fetch and
+verify the Arch package sources. KWin and the touchpad settings module use
+CMake and Ninja. The KWin build also needs `extra-cmake-modules`,
+`plasma-wayland-protocols`, `vulkan-headers` and `wayland-protocols`.
+The libinput build uses Meson and Ninja.
+
+```sh
+sudo bash kwin/install-pacman-hooks.sh "$(id -un)"
+```
+
+The installer always registers KWin and includes libinput and the Plasma
+touchpad settings module if they are present in the user's bundle. Rerun the
+installer after changing the selected components or updating this project's
+patches. The hooks use the installed copy of the project files and build as
+the session user.
+
+Run a standard sync upgrade such as `paru -Syu` or `sudo pacman -Syu`.
+Paru runs pacman for repository packages, so both commands use the same
+hooks. For transactions involving a registered package, the
+pre-transaction hook identifies the incoming archive and builds the patches
+while pacman still uses the installed dependencies. An unsupported release,
+source verification failure, or patch or build error aborts the transaction.
+The hooks try the patches for KWin and Plasma Desktop 6.8.x and libinput
+1.32.x. Patch context must match exactly, though line numbers may move.
+The patches have been used with KWin and Plasma Desktop 6.8.3 and 6.8.4
+and libinput 1.32.0. A new release series needs a port.
+
+After pacman commits, the post-transaction hook verifies the installed files
+against the incoming archive and publishes the built files to the session
+bundle. A deployment error at this point leaves the pacman transaction
+committed. Sign out and back in to load the new bundle.
+
+The hook can inspect standard sync upgrades in pacman's short and long
+option forms. Other transaction forms involving a registered package,
+such as `pacman -U`, are aborted because the hook receives package names
+without versions.
+To remove the integration, delete
+`/etc/pacman.d/hooks/05-windows-pointer-build.hook` and
+`/etc/pacman.d/hooks/95-windows-pointer-deploy.hook` as root.

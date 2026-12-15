@@ -16,7 +16,7 @@ include(ECMQtDeclareLoggingCategory)
 find_package(Qt6 REQUIRED COMPONENTS Core DBus Gui Quick Widgets)
 find_package(KF6 REQUIRED COMPONENTS CoreAddons I18n KCMUtils WindowSystem)
 
-set(PLASMA_DESKTOP_SOURCE_DIR "" CACHE PATH "Patched Plasma Desktop 6.8.3 source tree")
+set(PLASMA_DESKTOP_SOURCE_DIR "" CACHE PATH "Patched Plasma Desktop 6.8 source tree")
 find_file(KWIN_INPUTDEVICE_INTERFACE org.kde.kwin.InputDevice.xml
   PATH_SUFFIXES share/dbus-1/interfaces REQUIRED)
 set(BUILD_TESTING OFF)

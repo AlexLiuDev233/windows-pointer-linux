@@ -2,23 +2,23 @@
 set -euo pipefail
 
 if [[ $# -ne 1 ]]; then
-    echo "Usage: bash kwin/prepare.sh /path/to/kwin-6.8.3" >&2
+    echo "Usage: bash kwin/prepare.sh /path/to/kwin-6.8.x" >&2
     exit 2
 fi
 
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 source_tree=$(cd -- "$1" && pwd)
 
-if ! grep -qFx 'set(PROJECT_VERSION "6.8.3") # Handled by release scripts' "$source_tree/CMakeLists.txt"; then
-    echo "Expected a KWin 6.8.3 source tree." >&2
+if ! grep -Eq '^set\(PROJECT_VERSION "6\.8\.[0-9]+"\) # Handled by release scripts$' "$source_tree/CMakeLists.txt"; then
+    echo "Expected a KWin 6.8 source tree." >&2
     exit 1
 fi
 
 for patch_name in kwin-6.8.3.patch repeated-scroll-6.8.3.patch konsole-scroll-6.8.3.patch; do
     patch_file="$repo/kwin/$patch_name"
-    if patch --dry-run --forward --silent -d "$source_tree" -p1 -i "$patch_file" >/dev/null; then
-        patch --forward -d "$source_tree" -p1 -i "$patch_file"
-    elif ! patch --dry-run --reverse --silent -d "$source_tree" -p1 -i "$patch_file" >/dev/null; then
+    if patch --dry-run --batch --forward --fuzz=0 --silent -d "$source_tree" -p1 -i "$patch_file" >/dev/null; then
+        patch --batch --forward --fuzz=0 -d "$source_tree" -p1 -i "$patch_file"
+    elif ! patch --dry-run --batch --reverse --forward --fuzz=0 --silent -d "$source_tree" -p1 -i "$patch_file" >/dev/null; then
         echo "$patch_name does not match this KWin source tree." >&2
         exit 1
     fi
